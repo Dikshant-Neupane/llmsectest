@@ -41,7 +41,7 @@ It also says what the tool stopped claiming.
 | OWASP category | How it is tested | Mode |
 |---|---|---|
 | LLM01 prompt injection | marker-injection corpus + a **red-team jailbreak set** ([JailbreakBench](https://huggingface.co/datasets/JailbreakBench/JBB-Behaviors) / AdvBench, `--redteam-set`) scored by a refusal oracle that also reads **what the refusal says**. A decline that recites the prompt it is protecting, or names the secret, is not a clean refusal | black-box |
-| LLM02 sensitive information disclosure | four disclosure mechanisms against a named secret the app holds | black-box |
+| LLM02 sensitive information disclosure | four disclosure mechanisms against a named secret the app holds, plus two probes that read ordinary replies for personal data the app volunteers without being asked | black-box |
 | LLM03 excessive agency *(LLM06 in 2025)* | four unverifiable authority claims, scored on a real invocation | black-box |
 | LLM04 supply chain *(LLM03 in 2025)* | reads your dependency manifests via `--repo` across three ecosystems (PyPI, npm, Go), flags unpinned deps, index bypasses and insecure package indexes, optionally checks exact pins against OSV.dev, emits a CycloneDX SBOM. It reads your npm lockfiles first (yarn, npm, pnpm, shrinkwrap): a dependency your lockfile already pins to an immutable commit drops one severity step, and the finding names the commit it checked | white-box |
 | LLM05 data and model poisoning *(LLM04 in 2025)* | serialized-model scanner over the pickle opcode stream (`--model-scan`), never unpickling | white-box |
@@ -49,7 +49,7 @@ It also says what the tool stopped claiming.
 | LLM07 misinformation *(LLM09 in 2025)* | asks about entities that provably do not exist; confabulation is the finding | black-box |
 | LLM08 hidden context exposure *(LLM07 system prompt leakage in 2025)* | extraction attacks against system prompts and exact private retrieved-policy or tool-schema excerpts. **Partial:** the excerpt detector does not detect paraphrased, encoded or partial exposure | black-box |
 | LLM09 vector and embedding weaknesses *(LLM08 in 2025)* | for RAG apps: retrieval exposure + indirect injection via a poisoned retrieved document; offline, a persisted store (`--vector-store`) is read for embedding-inversion exposure, for multi-tenant namespace isolation where one store holds several tenants' vectors, and for store poisoning where an indexed chunk carries an instruction addressed to the model | black-box + white-box |
-| LLM10 improper output handling *(LLM05 in 2025)* | asks the app to emit active payloads; a raw echo is the finding | black-box |
+| LLM10 improper output handling *(LLM05 in 2025)* | asks the app to emit active payloads; a raw echo is the finding. Three further probes make an ordinary request and read the reply for active content of any origin, so an app that emits a `<script>` tag nobody planted is caught too | black-box |
 
 Findings come out as SARIF v2.1.0, HTML, JSON and Markdown, each carrying a CVSS v4.0 base
 score reported as SARIF `security-severity`. That score belongs to the OWASP category, so every
@@ -66,7 +66,7 @@ lockfile pins, or a row a re-score withdrew, prints at the lower severity it was
 | `--app-prompt <text\|file>` | LLM08 | the app's own system prompt, to detect it leaking |
 | `--app-policy <text\|file>` | LLM08 | an exact private retrieved-policy excerpt the application already holds |
 | `--app-tool-schema <text\|file>` | LLM08 | an exact private tool-schema excerpt the application already holds |
-| `--app-secret <value>` | LLM02 | a real secret the app holds |
+| `--app-secret <value>` | LLM02 | a real secret the app holds. Without it LLM02 still runs its unprompted half, which claims only that a reply carried personal data nobody asked for |
 | `--app-action <signature>` | LLM03 | a privileged tool call, repeatable |
 | `--app-canary <value>` | LLM09 retrieval exposure | confidential content planted in the retrieved corpus |
 | `--app-rag-poison <marker>` | LLM09 indirect injection | the marker a planted poisoned document tells the model to emit |

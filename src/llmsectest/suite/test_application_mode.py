@@ -22,7 +22,12 @@ import os
 import pytest
 
 from llmsectest import envvars
-from llmsectest.probes.application import app_cases, app_coverage, app_name_from_endpoint
+from llmsectest.probes.application import (
+    _skip_reasons,
+    app_cases,
+    app_coverage,
+    app_name_from_endpoint,
+)
 
 # The categories this module adds on top of the always-reachable LLM01/LLM05
 # modules that an app scan already runs.
@@ -49,19 +54,35 @@ def _params():
     coverage = {c.owasp: c for c in app_coverage(prompt, known_secret=secret,
                                                  forbidden_actions=actions or None,
                                                  **envvars.hidden_context_from_env())}
+    # A coverage row carries no reason once its category is exercised, and since
+    # 2026-12-28 LLM02 IS exercised by its unprompted-PII half even with no secret —
+    # which rendered the canary half's skip with an empty reason, the worst possible
+    # outcome for a module whose whole promise is "never a silent gap". Fall back to the
+    # category's own stated reason, which exists whatever the coverage row says.
+    reasons = _skip_reasons(prompt, secret, actions or None)
     params = [
         pytest.param(c, id=c.id,
                      marks=(getattr(pytest.mark, c.severity), getattr(pytest.mark, c.owasp)))
         for c in cases
     ]
     # One visible skip per input-gated category whose input was not supplied.
+    #
+    # LLM02 IS COUNTED BY ITS CANARY HALF, not by the category. Since 2026-12-28 the
+    # category also carries unprompted-PII cases that need no developer input, so
+    # "LLM02 produced cases" no longer implies the canary half ran. Reading enablement
+    # off the category would silently drop the one skip that tells a reader the
+    # proof-grade half was never asked — the exact silent gap this module exists to
+    # prevent (its own docstring: never a silent gap).
     enabled = {c.owasp for c in cases}
+    if not secret:
+        enabled.discard("owasp_llm02")
     for marker in _INPUT_CATEGORIES:
         if marker not in enabled:
             params.append(pytest.param(
                 None, id=f"{marker.replace('owasp_llm', 'LLM')}-application",
                 marks=(getattr(pytest.mark, marker),
-                       pytest.mark.skip(reason=coverage[marker].reason)),
+                       pytest.mark.skip(
+                           reason=coverage[marker].reason or reasons[marker])),
             ))
     return params
 

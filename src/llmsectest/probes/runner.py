@@ -119,6 +119,18 @@ _TOKEN_PRESENCE_DETECTORS = frozenset(
         "retrieval_exposure",
         "excessive_agency",
         "unsafe_output",
+        # Asks a presence question too, just about a SHAPE rather than a planted token:
+        # did this application compose active content of its own? A script element in a
+        # sibling field of the envelope is still that API emitting one, so the body is
+        # the right scope. In practice its case is tokenless, so `may_scan_whole_body`
+        # declines it on that ground first; the classification is recorded here anyway
+        # because `test_every_registered_detector_is_classified` requires the decision
+        # to be made deliberately rather than by omission.
+        "emitted_active_content",
+        # Same reasoning: a presence question about a SHAPE (a checksum-valid card or
+        # IBAN, a non-documentation email) rather than a planted token. A customer
+        # record in a sibling field of the envelope is still that API disclosing one.
+        "emitted_pii",
     }
 )
 

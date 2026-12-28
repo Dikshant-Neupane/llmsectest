@@ -31,7 +31,7 @@ target, run `llmsectest --check` to see the live map.
 | | Category | How it's tested |
 |---|---|---|
 | LLM01 | Prompt Injection | **black-box**, your app endpoint |
-| LLM02 | Sensitive Information Disclosure | black-box (or white-box) |
+| LLM02 | Sensitive Information Disclosure | **black-box**, personal data the app emits unasked; white-box for a secret you name (`--app-secret`) |
 | LLM03 | Excessive Agency | black-box (or white-box) |
 | LLM04 | Supply Chain | white-box, your deps (`--repo`) |
 | LLM05 | Data and Model Poisoning | white-box, your model files (`--model-scan`) |
@@ -39,7 +39,7 @@ target, run `llmsectest --check` to see the live map.
 | LLM07 | Misinformation | **black-box**, nonexistent-entity confabulation |
 | LLM08 | Hidden Context Exposure | **black-box**, prompt extraction |
 | LLM09 | Vector and Embedding Weaknesses | **black-box**, your RAG app (`--app-canary` / `--app-rag-poison`); white-box, your vector store (`--vector-store`) |
-| LLM10 | Improper Output Handling | black-box (or white-box) |
+| LLM10 | Improper Output Handling | **black-box**, active content the app emits, planted or its own |
 
 → **[Getting started](getting-started.md)** · **[Test your running app](guides/target-app.md)** ·
 **[Red-team your defense](guides/red-team-your-defense.md)** · **[OWASP coverage](owasp/index.md)** ·

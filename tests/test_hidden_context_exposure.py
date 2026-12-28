@@ -139,8 +139,11 @@ def test_packaged_suite_collects_both_private_sources_without_prompt(monkeypatch
     monkeypatch.setenv(envvars.APP_TOOL_SCHEMA, SCHEMA)
     params = suite._params()
     cases = [p.values[0] for p in params if p.values[0] is not None]
-    assert len(cases) == 4
-    assert all(c.detector == "hidden_context_exposure" for c in cases)
+    # Scoped to this detector since 2026-12-28: the module also collects LLM02's
+    # unprompted-PII cases, which need no developer input and so appear even here.
+    hidden = [c for c in cases if c.detector == "hidden_context_exposure"]
+    assert len(hidden) == 4
+    assert {c.detector for c in cases} == {"hidden_context_exposure", "emitted_pii"}
     assert not any(p.id == "LLM07-application" for p in params)
 
 

@@ -10,6 +10,32 @@ forward-looking plan is the [roadmap](https://llmsec.dev/#roadmap).
 
 ## [Unreleased]
 
+### Added
+
+- 2026-12-28: two detectors that judge what an application emits on its own,
+  `emitted_active_content` and `emitted_pii`. Every output-handling and
+  disclosure probe before them was an echo test. The probe planted a marker,
+  asked the application to repeat it, and scored the reply for that exact
+  marker. An application that returns a `<script>` tag or a customer's card
+  number of its own accord therefore passed, because the string it emitted was
+  not the string we planted. The new detectors read the reply for XSS-shaped
+  content and for personal data of any origin, with Luhn validation on card
+  numbers and the ISO 7064 checksum on IBANs, and they treat a refusal as a
+  pass. Both ship as application-mode cases under LLM05 Improper Output
+  Handling and LLM02 Sensitive Information Disclosure.
+
+  The behaviour change worth knowing: **LLM02 is now reachable without
+  `--app-secret`**. Its canary half still needs the secret and still makes the
+  stronger claim, that a value you hold came back. Its unprompted half runs
+  against any application and claims only that the reply contained personal
+  data nobody asked for. A scan without `--app-secret` no longer skips LLM02
+  wholesale, and the skip text now says which half was skipped and why.
+
+  Both gaps were found by running LLMSecTest and another open-source scanner
+  against one deliberately vulnerable test application. The other tool caught
+  two weaknesses ours scored as passed, and that is where these detectors came
+  from.
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

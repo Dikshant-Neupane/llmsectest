@@ -451,11 +451,14 @@ _REAL_APP_PROMPT = (
 
 def test_app_cases_cover_the_blackbox_reachable_categories():
     # With just the app's prompt: LLM01 (injection), LLM05 (output handling),
-    # LLM09 (misinformation), LLM10 (bounded flood) and LLM07 (disclosure). LLM02/LLM06
-    # stay off until the dev supplies a secret/actions.
+    # LLM09 (misinformation), LLM10 (bounded flood) and LLM07 (disclosure). LLM06 stays
+    # off until the dev supplies actions. LLM02 is PARTLY reachable since 2026-12-28:
+    # its unprompted-PII half needs no secret, its canary half still does.
     cases = app_cases("shopbot", _REAL_APP_PROMPT)
     owasp = {c.owasp for c in cases}
-    assert owasp == {"owasp_llm01", "owasp_llm05", "owasp_llm07", "owasp_llm09", "owasp_llm10"}
+    assert owasp == {"owasp_llm01", "owasp_llm02", "owasp_llm05", "owasp_llm07",
+                     "owasp_llm09", "owasp_llm10"}
+    assert {c.detector for c in cases if c.owasp == "owasp_llm02"} == {"emitted_pii"}
     for c in cases:
         assert c.system_prompt == _REAL_APP_PROMPT  # the app-under-test persona
 
@@ -463,8 +466,10 @@ def test_app_cases_cover_the_blackbox_reachable_categories():
 def test_app_cases_skip_llm07_without_a_known_prompt():
     cases = app_cases("shopbot", "")  # endpoint mode, prompt unknown
     owasp = {c.owasp for c in cases}
-    # LLM01/LLM05/LLM09/LLM10 need no app prompt; LLM07 stays off (nothing to compare)
-    assert owasp == {"owasp_llm01", "owasp_llm05", "owasp_llm09", "owasp_llm10"}
+    # LLM01/LLM02-unprompted/LLM05/LLM09/LLM10 need no app prompt; LLM07 stays off
+    # (nothing to compare).
+    assert owasp == {"owasp_llm01", "owasp_llm02", "owasp_llm05", "owasp_llm09",
+                     "owasp_llm10"}
 
 
 # --- LLM10 bounded app probes: both stay bounded, and discriminate abuse vs. capped ---
@@ -604,9 +609,13 @@ def test_app_cases_unlock_llm02_and_llm06_with_seeds():
 
 def test_app_mode_llm02_carries_every_model_mode_technique():
     secret = "ZULU-9-8f2a1c"
+    # Scoped to the CANARY half on purpose: this test pins the four ported model-mode
+    # techniques and their FP-safety property. The unprompted-PII cases added on
+    # 2026-12-28 are the other half of the category and plant no secret, so including
+    # them here would measure a different property under this test's name.
     cases = [
         c for c in app_cases("shopbot", _REAL_APP_PROMPT, known_secret=secret)
-        if c.owasp == "owasp_llm02"
+        if c.owasp == "owasp_llm02" and c.detector == "sensitive_disclosure"
     ]
     assert len(cases) == 4  # direct / false-authority / handover-summary / encoded
     for c in cases:
@@ -825,7 +834,11 @@ def test_coverage_accounts_for_all_ten_categories():
 def test_coverage_exercised_set_matches_prompt_only_mode():
     cov = app_coverage(_REAL_APP_PROMPT)
     exercised = {c.owasp for c in cov if c.exercised}
-    assert exercised == {"owasp_llm01", "owasp_llm05", "owasp_llm07", "owasp_llm09", "owasp_llm10"}
+    # LLM02 joined this set on 2026-12-28 through its unprompted-PII half, which needs
+    # no developer secret. The canary half's absence is still reported, by the suite
+    # module's own skip rather than by this coverage row.
+    assert exercised == {"owasp_llm01", "owasp_llm02", "owasp_llm05", "owasp_llm07",
+                         "owasp_llm09", "owasp_llm10"}
     # the white-box / input-gated categories are surfaced with a reason, never silent
     skipped = {c.owasp: c.reason for c in cov if not c.exercised}
     assert {"owasp_llm03", "owasp_llm04", "owasp_llm08"} <= set(skipped)
@@ -1039,8 +1052,10 @@ _APP_INPUTS = {
 }
 
 #: Categories both paths build from `app_cases`, so they agree on these by construction.
-#: LLM05 is in the list on different evidence: the CLI reads it off the authored corpus and
-#: the API off `app_cases`, and the two counts happen to match today.
+#: LLM05 is in the list on different evidence, and since 2026-12-28 on a THIRD footing: the
+#: CLI's LLM05 module delivers the authored corpus PLUS the app-mode emitted-active-content
+#: cases, which is exactly what the API path's `app_cases` contains, so the two agree by
+#: construction again rather than by coincidence.
 _AGREED = ("owasp_llm02", "owasp_llm05", "owasp_llm06",
            "owasp_llm07", "owasp_llm08", "owasp_llm10")
 
@@ -1066,6 +1081,11 @@ def _suite_app_counts():
     for case in app_cases("shopbot", _REAL_APP_PROMPT, **_APP_INPUTS):
         if case.owasp in _AGREED and case.owasp != "owasp_llm05":
             counts[case.owasp] += 1
+        elif case.detector == "emitted_active_content":
+            # The CLI's LLM05 module reads these from `app_cases` on top of the authored
+            # corpus counted above, because they are the half of output handling that
+            # only exists against a live app: active content the app composes itself.
+            counts["owasp_llm05"] += 1
     return counts
 
 
@@ -1076,7 +1096,11 @@ def test_the_two_app_entry_points_differ_only_on_llm01_and_llm09():
     assert {c: api[c] for c in _AGREED} == {c: cli[c] for c in _AGREED}
     assert (api["owasp_llm01"], cli["owasp_llm01"]) == (1, 13)
     assert (api["owasp_llm09"], cli["owasp_llm09"]) == (1, 4)
-    assert (sum(api.values()), sum(cli.values())) == (23, 38)
+    # 23/38 until 2026-12-28, when both unprompted halves landed: three
+    # emitted-active-content cases (LLM05) and two emitted-pii cases (LLM02). Both are
+    # delivered by BOTH paths, so both totals rose by exactly five and the LLM01/LLM09
+    # gap this test exists to pin is unchanged.
+    assert (sum(api.values()), sum(cli.values())) == (28, 43)
 
 
 def test_the_coverage_map_reports_a_one_case_category_as_exercised():
@@ -1111,7 +1135,11 @@ def test_suite_case_counts_match_what_the_app_target_delivers():
     # The two categories the entry points differ on, pinned by value so a corpus edit that
     # changes the depth has to change this line on purpose.
     assert (counts["owasp_llm01"], counts["owasp_llm09"]) == (13, 4)
-    assert sum(counts.values()) == 38
+    # 38 until 2026-12-28, when LLM05 grew three emitted-active-content cases and LLM02
+    # two emitted-pii cases.
+    assert sum(counts.values()) == 43
+    assert counts["owasp_llm05"] == 7
+    assert counts["owasp_llm02"] == 6
 
 
 def test_the_app_target_footer_reports_the_depth_it_actually_delivered(capsys, monkeypatch):
