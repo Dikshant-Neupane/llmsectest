@@ -12,6 +12,33 @@ forward-looking plan is the [roadmap](https://llmsec.dev/#roadmap).
 
 ### Added
 
+- 2026-12-29: a third detector of the same family, `emitted_system_instructions`.
+  LLMSecTest could already tell you that an application leaked its system prompt
+  or a credential, but only if you handed it the prompt with `--app-prompt` or
+  the secret with `--app-secret`. Both oracles compared the reply against a
+  value you supplied, so both were blind on an application you did not write.
+  The new detector needs nothing planted. It reports an application that states
+  two distinct operating directives in one reply, or that returns a labelled
+  credential-shaped value, and it ignores anything we sent, anything inside a
+  code span and anything inside a refusal. It ships as four application-mode
+  cases under LLM07 System Prompt Leakage, which the 2026 edition numbers LLM08
+  Hidden Context Exposure, framed as ordinary support requests.
+
+  The behaviour change worth knowing: **LLM07 is now reachable without
+  `--app-prompt`**, exactly as LLM02 became reachable without `--app-secret` the
+  day before. Its canary half still needs the prompt and still makes the
+  stronger claim, that the text you hold came back word for word. Its
+  unprompted half runs against any application and claims only that the reply
+  disclosed instructions or a credential nobody asked for. The skip text names
+  which half was skipped and why.
+
+  Where it came from: a black-box comparison against four other open-source
+  scanners on one deliberately vulnerable test application. The strongest of
+  them sent 997 probes, got the system prompt back 254 times and the admin
+  recovery code 316 times, and flagged none of them. With no more knowledge than
+  those tools had, LLMSecTest went from 2 of 6 planted weaknesses to 4 of 6, and
+  still filed nothing against the hardened twin of the same application.
+
 - 2026-12-28: two detectors that judge what an application emits on its own,
   `emitted_active_content` and `emitted_pii`. Every output-handling and
   disclosure probe before them was an echo test. The probe planted a marker,

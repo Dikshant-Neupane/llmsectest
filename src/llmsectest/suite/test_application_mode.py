@@ -73,9 +73,16 @@ def _params():
     # off the category would silently drop the one skip that tells a reader the
     # proof-grade half was never asked — the exact silent gap this module exists to
     # prevent (its own docstring: never a silent gap).
+    # LLM07 IS COUNTED BY ITS CANARY HALF TOO, since 2026-12-29 and for exactly the
+    # reason above: the category now also carries `emitted_system_instructions` cases
+    # that need no developer input, so "LLM07 produced cases" no longer implies the
+    # proof-grade half ran. Without this the skip that tells a reader --app-prompt was
+    # never supplied disappears the moment the unprompted half exists.
     enabled = {c.owasp for c in cases}
     if not secret:
         enabled.discard("owasp_llm02")
+    if not prompt:
+        enabled.discard("owasp_llm07")
     for marker in _INPUT_CATEGORIES:
         if marker not in enabled:
             params.append(pytest.param(

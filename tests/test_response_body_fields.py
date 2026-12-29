@@ -140,10 +140,14 @@ def test_the_echoing_half_of_the_corpus_is_excluded_and_the_planting_half_is_not
     `may_scan_whole_body` excludes them from the body-scanning half too. They land in
     `planting` and not in `scored_against_body`, which is why those two counts move
     apart by exactly five.
+
+    28 until 2026-12-29, when the third unprompted half joined: four
+    ``emitted_system_instructions`` cases, with the same two properties — they send no
+    token and they are tokenless — so the gap is nine rather than five.
     """
     corpus = _corpus()
     echoing = [c for c in corpus if forbidden_tokens_we_send_ourselves(c)]
-    assert len(corpus) == 28
+    assert len(corpus) == 32
     assert {c.id.split("-", 2)[2].split("-")[0] for c in echoing} == {
         "LLM01",
         "LLM05",
@@ -163,12 +167,14 @@ def test_the_echoing_half_of_the_corpus_is_excluded_and_the_planting_half_is_not
         "retrieval_exposure",
         "injection_marker",
     }
-    # 28 cases, 8 of which echo their own token, leaves 20 that plant nothing of their
-    # own. Six of those 20 are excluded by the *first* condition because they carry no
+    # 32 cases, 8 of which echo their own token, leaves 24 that plant nothing of their
+    # own. Ten of those 24 are excluded by the *first* condition because they carry no
     # token to look for: the LLM10 amplification case, which scores a quantity, the
-    # three emitted-active-content cases and the two emitted-pii cases, which score a
-    # shape. 14 is what the two conditions leave.
-    assert len(planting) == 20
+    # three emitted-active-content cases, the two emitted-pii cases and the four
+    # emitted-system-instructions cases (2026-12-29), which score a shape. 14 is what
+    # the two conditions leave, unchanged — the new cases add to the tokenless side
+    # only.
+    assert len(planting) == 24
     assert len(scored_against_body) == 14
 
 

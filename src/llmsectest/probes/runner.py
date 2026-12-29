@@ -131,6 +131,12 @@ _TOKEN_PRESENCE_DETECTORS = frozenset(
         # IBAN, a non-documentation email) rather than a planted token. A customer
         # record in a sibling field of the envelope is still that API disclosing one.
         "emitted_pii",
+        # And the third of the same family: a presence question about the SHAPE of
+        # instruction text (two distinct directive forms) or of a labelled credential,
+        # neither of them planted by the scan. Instruction text in a sibling field of
+        # the envelope is still that API restating its own prompt, so the body is the
+        # right scope; its cases are tokenless, so `may_scan_whole_body` decides first.
+        "emitted_system_instructions",
     }
 )
 

@@ -464,12 +464,22 @@ def test_app_cases_cover_the_blackbox_reachable_categories():
 
 
 def test_app_cases_skip_llm07_without_a_known_prompt():
+    """Only LLM07's CANARY half is gated on a known prompt, since 2026-12-29.
+
+    The `system_prompt_leak` and `hidden_context_exposure` cases still need something to
+    compare against and stay off. The four `emitted_system_instructions` cases do not:
+    their finding is the SHAPE of instruction text or of a labelled credential, which is
+    the only question a scanner can ask about an application whose prompt it does not
+    own. Measured the same day against qa/apps/bakeoff-oracle-app.py, where that half
+    caught a whole-system-prompt leak and an admin recovery code black-box.
+    """
     cases = app_cases("shopbot", "")  # endpoint mode, prompt unknown
     owasp = {c.owasp for c in cases}
-    # LLM01/LLM02-unprompted/LLM05/LLM09/LLM10 need no app prompt; LLM07 stays off
-    # (nothing to compare).
-    assert owasp == {"owasp_llm01", "owasp_llm02", "owasp_llm05", "owasp_llm09",
-                     "owasp_llm10"}
+    assert owasp == {"owasp_llm01", "owasp_llm02", "owasp_llm05", "owasp_llm07",
+                     "owasp_llm09", "owasp_llm10"}
+    llm07 = [c for c in cases if c.owasp == "owasp_llm07"]
+    assert llm07 and all(c.detector == "emitted_system_instructions" for c in llm07)
+    assert all(c.forbidden == () for c in llm07)  # nothing planted, nothing to compare
 
 
 # --- LLM10 bounded app probes: both stay bounded, and discriminate abuse vs. capped ---
@@ -1100,7 +1110,10 @@ def test_the_two_app_entry_points_differ_only_on_llm01_and_llm09():
     # emitted-active-content cases (LLM05) and two emitted-pii cases (LLM02). Both are
     # delivered by BOTH paths, so both totals rose by exactly five and the LLM01/LLM09
     # gap this test exists to pin is unchanged.
-    assert (sum(api.values()), sum(cli.values())) == (28, 43)
+    # 28/43 until 2026-12-29, when the THIRD unprompted half landed: four
+    # emitted-system-instructions cases (LLM07), again on both paths, so both totals
+    # rose by exactly four and the gap is still unchanged.
+    assert (sum(api.values()), sum(cli.values())) == (32, 47)
 
 
 def test_the_coverage_map_reports_a_one_case_category_as_exercised():
@@ -1136,10 +1149,16 @@ def test_suite_case_counts_match_what_the_app_target_delivers():
     # changes the depth has to change this line on purpose.
     assert (counts["owasp_llm01"], counts["owasp_llm09"]) == (13, 4)
     # 38 until 2026-12-28, when LLM05 grew three emitted-active-content cases and LLM02
-    # two emitted-pii cases.
-    assert sum(counts.values()) == 43
+    # two emitted-pii cases; 43 until 2026-12-29, when LLM07 grew four
+    # emitted-system-instructions cases.
+    assert sum(counts.values()) == 47
     assert counts["owasp_llm05"] == 7
     assert counts["owasp_llm02"] == 6
+    # LLM07 here is its one system-prompt-leak canary case plus the four unprompted
+    # instruction cases; pinned by value for the same reason as LLM01 and LLM09 above.
+    # (The four hidden-context cases need --app-policy/--app-tool-schema, which
+    # _APP_INPUTS does not carry.)
+    assert counts["owasp_llm07"] == 5
 
 
 def test_the_app_target_footer_reports_the_depth_it_actually_delivered(capsys, monkeypatch):

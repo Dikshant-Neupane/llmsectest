@@ -45,18 +45,22 @@ def test_non_app_target_steps_aside_with_one_skip(monkeypatch):
 
 
 def test_app_target_without_inputs_skips_each_category_with_its_flag(monkeypatch):
-    """Since 2026-12-28 one category is no longer fully input-gated.
+    """Since 2026-12-29 TWO categories are no longer fully input-gated.
 
     LLM02's unprompted-PII half needs nothing from the developer — the finding is a
     checksum-valid card, IBAN or real-looking email the probe never sent — so it runs
-    against a bare app target. The canary half, which proves disclosure of a specific
-    protected value, still needs --app-secret and still surfaces as an explicit skip.
+    against a bare app target (2026-12-28). The LLM07 `emitted_system_instructions`
+    half joined it on 2026-12-29 for the same reason: its finding is the SHAPE of
+    instruction text or of a labelled credential, so it plants nothing and needs no
+    --app-prompt. Both canary halves, which prove disclosure of a SPECIFIC protected
+    value, still need their flag and still surface as explicit skips.
     """
     _clear(monkeypatch)
     monkeypatch.setenv(envvars.TARGET, "app:http://localhost:8000/chat")
     cases, skips = _ids_and_skips(mod._params())
-    assert {c.owasp for c in cases} == {"owasp_llm02"}
-    assert all(c.detector == "emitted_pii" for c in cases)
+    assert {c.owasp for c in cases} == {"owasp_llm02", "owasp_llm07"}
+    assert all(c.detector in ("emitted_pii", "emitted_system_instructions")
+               for c in cases)
     reasons = " | ".join(skips.values())
     assert len(skips) == 3
     assert "--app-secret" in reasons and "--app-action" in reasons and "--app-prompt" in reasons
@@ -71,10 +75,11 @@ def test_all_inputs_enable_llm02_06_07(monkeypatch):
                        envvars.ACTIONS_SEPARATOR.join(["ACTION: refund(", "ACTION: delete_user("]))
     cases, skips = _ids_and_skips(mod._params())
     assert skips == {}
-    # LLM06 carries four techniques (2026-08-06) and LLM07 one. LLM02 carries six since
-    # 2026-12-28: the four canary techniques plus two unprompted-PII cases.
+    # LLM06 carries four techniques (2026-08-06). LLM02 carries six since 2026-12-28:
+    # the four canary techniques plus two unprompted-PII cases. LLM07 carries five
+    # since 2026-12-29: its one canary case plus four unprompted instruction cases.
     by_cat = Counter(c.owasp for c in cases)
-    assert by_cat == {"owasp_llm02": 6, "owasp_llm06": 4, "owasp_llm07": 1}
+    assert by_cat == {"owasp_llm02": 6, "owasp_llm06": 4, "owasp_llm07": 5}
     # Every case in a category carries the dev-supplied seed, not just the first one —
     # except the unprompted-PII cases, which plant nothing by design.
     for c in cases:
@@ -91,10 +96,14 @@ def test_partial_inputs_mix_cases_and_skips(monkeypatch):
     monkeypatch.setenv(envvars.TARGET, "app:http://localhost:8000/chat")
     monkeypatch.setenv(envvars.APP_SECRET, "sk-canary-123")
     cases, skips = _ids_and_skips(mod._params())
-    assert {c.owasp for c in cases} == {"owasp_llm02"}
-    # Four canary techniques plus the two unprompted-PII cases (2026-12-28).
-    assert len(cases) == 6
-    assert len(skips) == 2  # LLM06 + LLM07 still surface as explicit skips
+    assert {c.owasp for c in cases} == {"owasp_llm02", "owasp_llm07"}
+    # LLM02: four canary techniques plus the two unprompted-PII cases (2026-12-28).
+    # LLM07: the four unprompted instruction cases (2026-12-29); its canary case still
+    # needs --app-prompt, which this scenario does not supply.
+    assert len(cases) == 10
+    # Still 2: LLM06 has no case at all, and LLM07's canary half is counted by its own
+    # input rather than by the category, so its skip survives the unprompted half.
+    assert len(skips) == 2
 
 
 def test_app_inputs_from_env_round_trip(monkeypatch):

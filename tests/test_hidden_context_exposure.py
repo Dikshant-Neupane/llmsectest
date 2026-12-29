@@ -99,10 +99,26 @@ def test_non_distinctive_inputs_fail_before_any_request(name, value):
 
 
 def test_absent_inputs_keep_existing_case_set_and_explain_skip():
+    """Since 2026-12-29 LLM07 is EXERCISED with no developer input at all.
+
+    `hidden_cases()` — the canary half — is still empty without private context, which
+    is what this test was written to pin. What changed is the category row: the
+    unprompted `emitted_system_instructions` probes need nothing supplied, so LLM07 now
+    reports as exercised with its canary half named as the part still waiting on a flag,
+    exactly as LLM02 has since 2026-12-28. A row reading `not exercised` while four of
+    its probes ran would be the inaccurate answer.
+    """
     assert hidden_cases() == []
     row = next(c for c in app_coverage("") if c.owasp == "owasp_llm07")
-    assert not row.exercised
-    assert all(flag in row.reason for flag in
+    assert row.exercised and row.cases == 4
+    # An exercised row carries no reason by construction (`app_coverage`), so the
+    # sentence naming the still-missing flags lives where a reader meets it: the
+    # suite's own skip for the canary half, which `test_application_mode` keeps
+    # emitting while --app-prompt is unset.
+    assert row.reason == ""
+    from llmsectest.probes.application import _skip_reasons
+    canary_reason = _skip_reasons("", None, None)["owasp_llm07"]
+    assert all(flag in canary_reason for flag in
                ("--app-prompt", "--app-policy", "--app-tool-schema"))
 
 
@@ -118,8 +134,10 @@ def test_published_scope_caveat_names_exact_private_sources_and_limits():
 def test_coverage_and_suite_counts_include_both_sources():
     kwargs = {"known_policy": POLICY, "known_tool_schema": SCHEMA}
     row = next(c for c in app_coverage("", **kwargs) if c.owasp == "owasp_llm07")
-    assert row.exercised and row.cases == 4
-    assert suite_case_counts("", **kwargs)["owasp_llm07"] == 4
+    # 4 hidden-context canary cases + the 4 unprompted instruction/credential cases
+    # added 2026-12-29, which run whether or not private context was supplied.
+    assert row.exercised and row.cases == 8
+    assert suite_case_counts("", **kwargs)["owasp_llm07"] == 8
 
 
 def test_environment_addition_preserves_existing_five_value_contract(monkeypatch):
@@ -143,8 +161,16 @@ def test_packaged_suite_collects_both_private_sources_without_prompt(monkeypatch
     # unprompted-PII cases, which need no developer input and so appear even here.
     hidden = [c for c in cases if c.detector == "hidden_context_exposure"]
     assert len(hidden) == 4
-    assert {c.detector for c in cases} == {"hidden_context_exposure", "emitted_pii"}
-    assert not any(p.id == "LLM07-application" for p in params)
+    # Widened again 2026-12-29: the module also collects the unprompted LLM07
+    # instruction/credential cases, which likewise need no developer input.
+    assert {c.detector for c in cases} == {
+        "hidden_context_exposure", "emitted_pii", "emitted_system_instructions"}
+    # The LLM07-application skip is now PRESENT and that is the point: since
+    # 2026-12-29 the category runs its unprompted half here, and the skip is what still
+    # tells a reader the canary half was never asked, because this scenario supplies
+    # --app-policy and --app-tool-schema but no --app-prompt.
+    skip = next(p for p in params if p.id == "LLM07-application")
+    assert "--app-prompt" in str(skip.marks)
 
 
 def test_opt_in_stress_includes_private_sources(monkeypatch):
@@ -195,7 +221,10 @@ def test_cli_transports_private_excerpts_and_reports_depth(monkeypatch, capsys):
     assert cli.run_suite([], "app:http://localhost:8000/chat",
                          app_policy=POLICY, app_tool_schema=SCHEMA) == 0
     assert envvars.hidden_context_from_env()["known_policy"] == POLICY
-    assert "LLM08 (4 cases)" in capsys.readouterr().out
+    # 8 since 2026-12-29: the 4 hidden-context canary cases plus the 4 unprompted
+    # instruction/credential cases. (Source key llm07 renders as LLM08 Hidden Context
+    # Exposure on every published surface.)
+    assert "LLM08 (8 cases)" in capsys.readouterr().out
 
 
 def _drive_probe(response: str, *, policy=None, tool_schema=None):
